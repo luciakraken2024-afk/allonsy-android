@@ -21,9 +21,38 @@ public class Almacen {
         JSONObject s = estado().optJSONObject("settings");
         return s != null ? s : new JSONObject();
     }
+    /** Tareas de la app más las rutinas que tocan hoy y la app aún no ha creado (por si no se ha abierto). */
     public JSONArray tareas() {
-        JSONArray t = estado().optJSONArray("tasks");
-        return t != null ? t : new JSONArray();
+        JSONObject e = estado();
+        JSONArray t = e.optJSONArray("tasks");
+        JSONArray r = new JSONArray();
+        java.util.HashSet<String> ids = new java.util.HashSet<>(), rutHoy = new java.util.HashSet<>();
+        String hoy = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date());
+        if (t != null) for (int i = 0; i < t.length(); i++) {
+            JSONObject x = t.optJSONObject(i); if (x == null) continue;
+            r.put(x); ids.add(x.optString("id"));
+            if (hoy.equals(x.optString("date")) && !x.optString("rutina").isEmpty()) rutHoy.add(x.optString("rutina"));
+        }
+        java.util.HashSet<String> hechas = new java.util.HashSet<>();
+        JSONArray m = e.optJSONArray("rutMade");
+        if (m != null) for (int i = 0; i < m.length(); i++) hechas.add(m.optString(i));
+        String[] dias = {"dom", "lun", "mar", "mie", "jue", "vie", "sab"};
+        String dow = dias[java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1];
+        JSONArray rs = e.optJSONArray("routines");
+        if (rs != null) for (int i = 0; i < rs.length(); i++) {
+            JSONObject ru = rs.optJSONObject(i); if (ru == null || !ru.optBoolean("active", true)) continue;
+            JSONArray d = ru.optJSONArray("days"); boolean toca = false;
+            if (d != null) for (int j = 0; j < d.length(); j++) if (dow.equals(d.optString(j))) toca = true;
+            String rid = ru.optString("id"), id = "r-" + rid + "-" + hoy;
+            if (!toca || ids.contains(id) || rutHoy.contains(rid) || hechas.contains(rid + "|" + hoy)) continue;
+            try {
+                JSONObject v = new JSONObject();
+                v.put("id", id); v.put("text", ru.optString("text")); v.put("date", hoy); v.put("time", ru.optString("time", ""));
+                v.put("done", false); v.put("rutina", rid);
+                r.put(v);
+            } catch (Exception ignored) {}
+        }
+        return r;
     }
     public String nombre() { return estado().optString("user", "").trim(); }
     public String titulo() { String t = estado().optString("title", "").trim(); return t.isEmpty() ? "Allons-y" : t; }
