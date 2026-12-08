@@ -30,7 +30,9 @@ public class Almacen {
         String hoy = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(new java.util.Date());
         if (t != null) for (int i = 0; i < t.length(); i++) {
             JSONObject x = t.optJSONObject(i); if (x == null) continue;
-            r.put(x); ids.add(x.optString("id"));
+            ids.add(x.optString("id"));
+            if (!esMio(x)) continue;   // los avisos solo son para Lucía y para la familia
+            r.put(x);
             if (hoy.equals(x.optString("date")) && !x.optString("rutina").isEmpty()) rutHoy.add(x.optString("rutina"));
         }
         java.util.HashSet<String> hechas = new java.util.HashSet<>();
@@ -40,7 +42,7 @@ public class Almacen {
         String dow = dias[java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1];
         JSONArray rs = e.optJSONArray("routines");
         if (rs != null) for (int i = 0; i < rs.length(); i++) {
-            JSONObject ru = rs.optJSONObject(i); if (ru == null || !ru.optBoolean("active", true)) continue;
+            JSONObject ru = rs.optJSONObject(i); if (ru == null || !ru.optBoolean("active", true) || !esMio(ru)) continue;
             JSONArray d = ru.optJSONArray("days"); boolean toca = false;
             if (d != null) for (int j = 0; j < d.length(); j++) if (dow.equals(d.optString(j))) toca = true;
             String rid = ru.optString("id"), id = "r-" + rid + "-" + hoy;
@@ -54,6 +56,7 @@ public class Almacen {
         }
         return r;
     }
+    static boolean esMio(JSONObject x) { String q = x.optString("quien", ""); return q.isEmpty() || q.equals("lucia") || q.equals("familia"); }
     public String nombre() { return estado().optString("user", "").trim(); }
     public String titulo() { String t = estado().optString("title", "").trim(); return t.isEmpty() ? "Allons-y" : t; }
 

@@ -61,6 +61,20 @@
   .rlist li .rt b{display:block}
   .rlist li.off{opacity:.5}
   .daychips .chip{min-width:52px;padding:8px 10px}
+  .who{display:inline-block;font-size:.72em;font-weight:800;border-radius:10px;padding:1px 7px;margin-right:5px;color:#fff;vertical-align:1px}
+  .bloque{display:flex;gap:10px;align-items:center;padding:8px 6px;border-top:1px solid var(--line);color:var(--muted);background:color-mix(in srgb,var(--muted) 10%,transparent);border-radius:10px;margin:4px 0;font-size:.92em}
+  .bloque .bh{font-weight:800;min-width:92px}
+  .det h4{margin:14px 0 4px;font-size:.95em}
+  .det ul{list-style:none;margin:0;padding:0}
+  .det li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .det li.ok .lt{text-decoration:line-through;opacity:.55}
+  .det .ck{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);background:var(--card);flex:0 0 auto;font-weight:900}
+  .det li.ok .ck{background:var(--ok,#1a7f37);border-color:var(--ok,#1a7f37);color:#fff}
+  .det table{width:100%;border-collapse:collapse;font-size:.9em}
+  .det th,.det td{padding:6px 4px;border-top:1px solid var(--line);text-align:left}
+  .det tr.ok td.c{text-decoration:line-through;opacity:.55}
+  .propc .pi{padding:10px 0;border-top:1px solid var(--line)}
+  .propc .pm{font-size:.88em;color:var(--muted);margin:2px 0 8px}
   .row > *{flex:1;min-width:0}
   .mt{margin-top:12px}
 
@@ -219,6 +233,12 @@
       <ul id="inboxList"></ul>
       <button class="btn main mt" id="inboxOk">Entendido</button>
     </div>
+    <div class="card propc" id="propCard" hidden>
+      <h2 id="propTitle">🗑️ Borrados propuestos</h2>
+      <p class="muted small" style="margin:-6px 0 4px">El Director propone quitar estas tareas. No se borra nada hasta que tú lo digas.</p>
+      <div id="propList"></div>
+      <button class="btn danger mt" id="propAll">Borrar todas</button>
+    </div>
     <div class="card">
       <div class="voice">
         <div class="txt">
@@ -331,6 +351,13 @@
       <p class="muted small" style="margin:-4px 0 6px">Tareas que se repiten. Cada día, a primera hora, aparecen solas en «Para hoy».</p>
       <ul class="rlist" id="rutList"></ul>
       <button class="btn soft mt" id="btnRutNew">＋ Nueva rutina</button>
+    </div>
+
+    <div class="card" id="horCard">
+      <h2>🗓️ Horario fijo</h2>
+      <p class="muted small" style="margin:-4px 0 6px">Lo que se repite cada semana (trabajo, clases, piscina…). Sale en gris en cada día y el Director lo tiene en cuenta para no poner nada encima.</p>
+      <div id="horList"></div>
+      <button class="btn soft mt" id="btnHorNew">＋ Añadir bloque</button>
     </div>
 
     <details class="card" id="impCard">
@@ -532,9 +559,44 @@
 
     <p class="step">¿De qué tipo? <span class="muted small">(opcional)</span></p>
     <div class="chips" id="catChips"></div>
+    <div id="whoWrap" hidden>
+      <p class="step">¿De quién es?</p>
+      <div class="chips" id="whoChips"></div>
+    </div>
 
     <button class="btn main mt" id="btnSave" style="margin-top:22px">Guardar</button>
     <button class="btn ghost mt" id="btnCancel">Cancelar</button>
+  </div>
+</div>
+
+<!-- Hoja: detalle de una tarea -->
+<div class="sheet-bg" id="detSheet" hidden>
+  <div class="sheet det" role="dialog" aria-labelledby="detTitle">
+    <h3 id="detTitle"></h3>
+    <p class="muted" id="detWhen" style="margin:0 0 6px"></p>
+    <div id="detBody"></div>
+    <button class="btn ok mt" id="detDone" style="margin-top:18px">✓ Ya está hecho</button>
+    <button class="btn soft mt" id="detOpts">Más opciones</button>
+    <button class="btn ghost mt" id="detClose">Cerrar</button>
+  </div>
+</div>
+
+<!-- Hoja: bloque del horario fijo -->
+<div class="sheet-bg" id="horSheet" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="horTitle">
+    <h3 id="horTitle">Bloque fijo</h3>
+    <input class="bigin" id="hText" placeholder="Ej: Trabajo, Piscina niños" maxlength="80" autocomplete="off">
+    <p class="step">¿Qué día?</p>
+    <div class="chips daychips" id="hDay"></div>
+    <div class="grid2 mt">
+      <div><label class="small muted" for="hIni">Empieza</label><input id="hIni" type="time"></div>
+      <div><label class="small muted" for="hFin">Acaba</label><input id="hFin" type="time"></div>
+    </div>
+    <p class="step">¿Quién va?</p>
+    <div class="chips" id="hWho"></div>
+    <button class="btn main mt" id="hSave" style="margin-top:22px">Guardar</button>
+    <button class="btn danger mt" id="hDel" hidden>Borrar bloque</button>
+    <button class="btn ghost mt" id="hCancel">Cancelar</button>
   </div>
 </div>
 
@@ -625,9 +687,10 @@
   const defaults = {
     tasks: [],
     routines: [],
+    horario: [],
     settings: { interval: 60, before: 10, start: '08:00', end: '22:00', morning: '08:30', night: '21:30', rate: 0.95, voice: '', voiceOn: true, keepScreen: false, sync: true, syncKey: '' },
     look: null,
-    log: { lastSummary: 0, spoken: {}, inbox: [], rutMade: [] }
+    log: { lastSummary: 0, spoken: {}, inbox: [], rutMade: [], pendAck: [] }
   };
   let state = load();
   let viewDate = addDays(todayStr(),1);
@@ -650,7 +713,7 @@
       const raw = localStorage.getItem(KEY);
       if(!raw) return structuredClone(defaults);
       const s = JSON.parse(raw);
-      return { tasks: s.tasks||[], routines: Array.isArray(s.routines)?s.routines:[], settings: {...defaults.settings, ...(s.settings||{})}, look: s.look||null, log: {...defaults.log, ...(s.log||{})} };
+      return { tasks: s.tasks||[], routines: Array.isArray(s.routines)?s.routines:[], horario: Array.isArray(s.horario)?s.horario:[], settings: {...defaults.settings, ...(s.settings||{})}, look: s.look||null, log: {...defaults.log, ...(s.log||{})} };
     }catch(e){ return structuredClone(defaults); }
   }
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} refreshBackup(); if(typeof scheduleSync==='function') scheduleSync(); pushNative(); }
@@ -661,6 +724,13 @@
   const catEmoji = c => (CATS.find(x=>x[0]===c)||[])[1]||'';
   const sinTildes = v => String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   const okCat = v => { const s=sinTildes(v); const c=CATS.find(x=>sinTildes(x[0])===s); return c?c[0]:''; };
+
+  // ---------- De quién es cada cosa ----------
+  const PEOPLE = [['lucia','Yo','#c2185b'],['david','David','#1565c0'],['lorenzo','Lorenzo','#2e7d32'],['alonso','Alonso','#ef6c00'],['maximo','Máximo','#6a1b9a'],['familia','Familia','#455a64']];
+  const okQuien = v => { const t=sinTildes(v).trim(); return PEOPLE.some(p=>p[0]===t) ? t : ''; };
+  const mine = x => !x.quien || x.quien==='lucia' || x.quien==='familia';
+  const usesPeople = () => state.tasks.some(x=>x.quien) || state.routines.some(x=>x.quien) || (state.horario||[]).some(x=>x.quien);
+  function whoBadge(q){ const p=PEOPLE.find(y=>y[0]===q); if(!p) return null; const b=document.createElement('span'); b.className='who'; b.style.background=p[2]; b.textContent=p[1]; return b; }
 
   // ---------- Rutinas ----------
   const DIAS = ['dom','lun','mar','mie','jue','vie','sab'];
@@ -675,7 +745,9 @@
     if(!x || typeof x!=='object') return null;
     const id=okId(x.id), t=okText(x.text??x.texto), days=okDias(x.days??x.dias);
     if(!id || !t || !days.length) return null;
-    return { id, text:t, days, time:okTime(x.time??x.hora), cat:okCat(x.cat??x.categoria), active:(x.active??x.activa)!==false };
+    const o={ id, text:t, days, time:okTime(x.time??x.hora), cat:okCat(x.cat??x.categoria), active:![false,0,'0','no','false'].includes(x.active??x.activa) };
+    const q=okQuien(x.quien); if(q) o.quien=q;
+    return o;
   }
   function hashStr(s){ let h=5381; for(const c of String(s)) h=((h*33)^c.codePointAt(0))>>>0; return h.toString(36); }
   function planTask(x){
@@ -685,13 +757,25 @@
     const o={ id: okId(x.id)||('d-'+hashStr(t+'|'+fecha+'|'+hora)), text:t, done:false, created:Date.now(), from:'director',
       ...(fecha?{date:fecha,time:hora}:{date:'',time:'',month:monthStr()}) };
     const c=okCat(x.categoria??x.cat); if(c) o.cat=c;
+    const q=okQuien(x.quien); if(q) o.quien=q;
     return o;
   }
+  function cleanBloque(x){
+    if(!x || typeof x!=='object') return null;
+    const dia=okDias([x.dia??x.day])[0], t=okText(x.texto??x.text,80);
+    if(!dia || !t) return null;
+    const ini=okTime(x.ini??x.inicio), fin=okTime(x.fin);
+    return { id: okId(x.id)||('b-'+hashStr(dia+ini+t)), dia, ini, fin, texto:t, quien:okQuien(x.quien) };
+  }
+  function upsertBloque(b){ if(!Array.isArray(state.horario)) state.horario=[]; const i=state.horario.findIndex(y=>y.id===b.id); if(i<0) state.horario.push(b); else state.horario[i]=b; }
   // Mete o actualiza una tarea (si ya existe, cambia texto, día, hora y tipo, pero no si está hecha)
   function upsertTask(t){
     const x=state.tasks.find(y=>y.id===t.id);
     if(!x){ state.tasks.push(t); return 'new'; }
-    x.text=t.text; x.date=t.date; x.time=t.time; if(t.month) x.month=t.month; else delete x.month; if(t.cat) x.cat=t.cat;
+    if(x.done) return 'old';
+    if(x.text===t.text && x.date===t.date && x.time===t.time && (x.cat||'')===(t.cat||x.cat||'') && (x.quien||'')===(t.quien||x.quien||'')) return 'old';
+    x.text=t.text; x.date=t.date; x.time=t.time; if(t.month) x.month=t.month; else delete x.month; if(t.cat) x.cat=t.cat; if(t.quien) x.quien=t.quien;
+    delete state.log.spoken[x.id+'_pre']; delete state.log.spoken[x.id+'_now'];
     return 'upd';
   }
   function upsertRoutine(r){
@@ -709,7 +793,7 @@
       const key=r.id+'|'+t, id='r-'+r.id+'-'+t;
       if(made.has(key)) continue;
       made.add(key);
-      if(!state.tasks.some(x=>x.id===id)){ state.tasks.push({ id, text:r.text, date:t, time:r.time||'', ...(r.cat?{cat:r.cat}:{}), rutina:r.id, done:false, created:Date.now() }); n++; }
+      if(!state.tasks.some(x=>x.id===id)){ state.tasks.push({ id, text:r.text, date:t, time:r.time||'', ...(r.cat?{cat:r.cat}:{}), ...(r.quien?{quien:r.quien}:{}), rutina:r.id, done:false, created:Date.now() }); n++; }
     }
     const lim=addDays(t,-14);
     state.log.rutMade=[...made].filter(k=>k.split('|')[1]>=lim);
@@ -826,7 +910,7 @@
   function daysLeftInMonth(){ const d=new Date(); return new Date(d.getFullYear(), d.getMonth()+1, 0).getDate() - d.getDate(); }
   function daysLeftText(){ const n=daysLeftInMonth(); return n===0 ? 'Hoy es el último día del mes' : n===1 ? 'Queda 1 día para acabar el mes' : 'Quedan '+n+' días para acabar el mes'; }
   function morningText(){
-    const p = pendingToday(), pm = pendingMonth(), nm = userName();
+    const p = pendingToday().filter(mine), pm = pendingMonth(), nm = userName();
     let t = 'Buenos días'+(nm?', '+nm:'')+'. Hoy es '+longDate(todayStr()).toLowerCase()+'. ';
     if(p.length) t += (p.length===1?'Tienes una cosa para hoy: ':'Tienes '+p.length+' cosas para hoy: ')+p.map(x=>(x.time?'a '+horaHablada(x.time)+', ':'')+x.text).join('. ')+'. ';
     else t += 'No tienes nada apuntado para hoy. ';
@@ -834,7 +918,7 @@
     return t+'¡Vamos allá!';
   }
   function summaryText(){
-    const p = pendingToday(), nm = userName();
+    const p = pendingToday().filter(mine), nm = userName();
     const intro = (nm?nm+', son ':'Son ')+horaHablada(nowHM())+'. ';
     if(!p.length) return intro+'No tienes nada pendiente para hoy.'+monthNag();
     const now = hmToMin(nowHM());
@@ -855,7 +939,7 @@
     return 'Hoy has conseguido '+(d.length===1?'una cosa: ':d.length+' cosas: ')+d.map(x=>x.text).join('. ')+'.';
   }
   function nightText(){
-    const p = pendingToday();
+    const p = pendingToday().filter(mine);
     let t = 'Resumen del día. '+doneText();
     t += p.length ? ' Te ha quedado pendiente: '+p.map(x=>x.text).join('. ')+'. Puedes pasarlo a mañana desde la app.' : ' No te ha quedado nada pendiente. ¡Buen trabajo!';
     return t;
@@ -996,7 +1080,7 @@
       const say = async txt => { if(running) await speak(txt); };
       const before = Math.max(0, +state.settings.before||0);
       for(const x of state.tasks){
-        if(x.done || x.date!==t || !x.time) continue;
+        if(x.done || x.date!==t || !x.time || !mine(x)) continue;
         const tm = hmToMin(x.time);
         if(before>0 && nMin>=tm-before && nMin<tm && !wasSpoken(x.id+'_pre')){
           markSpoken(x.id+'_pre');
@@ -1044,7 +1128,7 @@
     items.forEach(x=>{ const li=document.createElement('li'); const a=document.createElement('span'); a.className='tm'; a.textContent=label(x); const b=document.createElement('span'); b.textContent=x.text; li.append(a,b); ul.appendChild(li); });
   }
   function openMorning(){
-    const p=pendingToday(), pm=pendingMonth(), nm=userName();
+    const p=pendingToday().filter(mine), pm=pendingMonth(), nm=userName();
     $('msgTitle').textContent='☀️ Buenos días'+(nm?', '+nm:'');
     $('msgSub').textContent=longDate(todayStr());
     $('msgH1').textContent = p.length ? 'Para hoy tienes '+(p.length===1?'1 cosa':p.length+' cosas') : 'Hoy no tienes nada apuntado';
@@ -1180,25 +1264,47 @@
     const body=document.createElement('button'); body.className='tbody';
     const t=document.createElement('span'); t.className='t'; t.textContent=(x.cat?catEmoji(x.cat)+' ':'')+(x.rutina?'🔁 ':'')+x.text;
     const h=document.createElement('span'); h.className='h'+((x.time||x.month)?'':' none'); h.textContent= x.done ? 'Hecho'+(x.doneAt?' a las '+x.doneAt:'') : x.month ? (x.month<monthStr()?'Atrasada de '+monthName(x.month):'Este mes') : (x.time||'Sin hora');
-    body.append(t,h); body.onclick=()=>openOptions(x);
+    if(x.quien){ const wb=whoBadge(x.quien); if(wb) t.prepend(wb); }
+    if(x.detalle && x.detalle.length){ const k=x.detalle.filter(l=>l.t).length, d=x.detalle.filter(l=>l.t&&l.ok).length; h.textContent += ' · 📋 '+(d?d+'/':'')+k; }
+    if(x.borrarMotivo!==undefined) h.textContent += ' · 🗑️ propuesta';
+    body.append(t,h); body.onclick=()=> (x.detalle && x.detalle.length) ? openDetail(x) : openOptions(x);
     const more=document.createElement('button'); more.className='more'; more.textContent='⋯'; more.setAttribute('aria-label','Opciones'); more.onclick=()=>openOptions(x);
     li.append(ck,body,more); return li;
   }
-  let catFilter='';
+  let catFilter='', onlyMine=false;
   function renderCatBar(){
     const bar=$('catBar'); bar.innerHTML='';
     const present=CATS.filter(c=>state.tasks.some(x=>x.date===todayStr() && x.cat===c[0]));
-    bar.hidden = present.length<1;
+    const others=state.tasks.some(x=>x.date===todayStr() && !mine(x));
+    if(!others) onlyMine=false;
+    bar.hidden = present.length<1 && !others;
     if(bar.hidden){ catFilter=''; return; }
+    if(others){ const b=document.createElement('button'); b.className='chip'; b.textContent='👤 Solo lo mío'; b.setAttribute('aria-pressed',String(onlyMine)); b.onclick=()=>{ onlyMine=!onlyMine; renderToday(); }; bar.appendChild(b); }
+    if(!present.length) return;
     if(catFilter && !present.some(c=>c[0]===catFilter)) catFilter='';
     const mk=(v,label)=>{ const b=document.createElement('button'); b.className='chip'; b.textContent=label; b.setAttribute('aria-pressed',String(catFilter===v)); b.onclick=()=>{ catFilter=v; renderToday(); }; bar.appendChild(b); };
     mk('','Todo'); present.forEach(c=>mk(c[0],c[1]+' '+c[2]));
   }
+  function bloquesOn(date){
+    const [y,m,d]=date.split('-').map(Number), dw=DIAS[new Date(y,m-1,d).getDay()];
+    return (state.horario||[]).filter(b=>b.dia===dw && (!onlyMine || mine(b)));
+  }
+  function bloqueItem(b){
+    const li=document.createElement('li'); li.className='bloque';
+    const hh=document.createElement('span'); hh.className='bh'; hh.textContent= b.ini ? b.ini+(b.fin?'–'+b.fin:'') : (b.fin?'hasta '+b.fin:'Todo el día');
+    const tx=document.createElement('span'); if(b.quien){ const wb=whoBadge(b.quien); if(wb) tx.append(wb); } tx.append(document.createTextNode(b.texto));
+    li.append(hh,tx); return li;
+  }
   function renderList(ul, date, cat){
     ul.innerHTML='';
-    const items = state.tasks.filter(x=>x.date===date && (!cat || x.cat===cat)).sort((a,b)=>(a.done-b.done)||(a.time||'99:99').localeCompare(b.time||'99:99'));
-    if(!items.length){ const li=document.createElement('li'); li.className='empty'; li.textContent='Nada apuntado.'; ul.appendChild(li); return; }
-    items.forEach(x=>ul.appendChild(taskItem(x)));
+    const blocks = cat ? [] : bloquesOn(date);
+    const items = state.tasks.filter(x=>x.date===date && (!cat || x.cat===cat) && (!onlyMine || mine(x))).sort((a,b)=>(a.done-b.done)||(a.time||'99:99').localeCompare(b.time||'99:99'));
+    if(!items.length && !blocks.length){ const li=document.createElement('li'); li.className='empty'; li.textContent='Nada apuntado.'; ul.appendChild(li); return; }
+    // Bloques fijos intercalados por hora con las tareas
+    const all=[...items.map(x=>({k:x.done?'~':(x.time||'99:99'),x})), ...blocks.map(b=>({k:b.ini||b.fin||'00:00',b}))];
+    all.sort((a,b)=>a.k.localeCompare(b.k));
+    all.forEach(e=>ul.appendChild(e.x?taskItem(e.x):bloqueItem(e.b)));
+    if(!items.length){ const li=document.createElement('li'); li.className='empty'; li.textContent='Nada apuntado.'; ul.appendChild(li); }
   }
   function renderToday(){
     const p = pendingToday().length;
@@ -1242,7 +1348,7 @@
     const lim = hmToMin(state.settings.night || '20:00');
     $('btnSumHoy').hidden = hmToMin(nowHM()) < Math.min(lim, hmToMin('20:00'));
   }
-  function renderAll(){ renderRoutines(); renderSumBtn(); renderHead(); renderVoice(); renderInbox(); renderNext(); renderToday(); renderMonth(); renderDays(); renderDone(); }
+  function renderAll(){ renderRoutines(); renderHorario(); renderProps(); renderSumBtn(); renderHead(); renderVoice(); renderInbox(); renderNext(); renderToday(); renderMonth(); renderDays(); renderDone(); }
 
   // ---------- Acciones sobre tareas ----------
   function setDone(x, val){
@@ -1296,7 +1402,11 @@
     if(custom && t!=='x') $('inTime').value=t;
     addTimeVal = custom ? $('inTime').value : t;
   }
-  let editTask=null, addCat='';
+  let editTask=null, addCat='', addWho='';
+  function fillWhoChips(id, cur, onPick){
+    const box=$(id); box.innerHTML='';
+    [['','Sin decir'],...PEOPLE].forEach(pp=>{ const b=document.createElement('button'); b.className='chip'; b.type='button'; b.textContent=pp[1]; b.setAttribute('aria-pressed',String(cur===pp[0])); b.onclick=()=>{ onPick(pp[0]); [...box.children].forEach(y=>y.setAttribute('aria-pressed',String(y===b))); }; box.appendChild(b); });
+  }
   function fillCatChips(id, cur, onPick){
     const box=$(id); box.innerHTML='';
     [['','','Ninguno'],...CATS].forEach(c=>{ const b=document.createElement('button'); b.className='chip'; b.type='button'; b.textContent=(c[1]?c[1]+' ':'')+c[2]; b.setAttribute('aria-pressed',String(cur===c[0])); b.onclick=()=>{ onPick(c[0]); [...box.children].forEach(y=>y.setAttribute('aria-pressed',String(y===b))); }; box.appendChild(b); });
@@ -1324,6 +1434,9 @@
     }
     addCat = editTask ? (editTask.cat||'') : '';
     fillCatChips('catChips', addCat, c=>{ addCat=c; });
+    addWho = editTask ? (editTask.quien||'') : '';
+    $('whoWrap').hidden = !usesPeople();
+    fillWhoChips('whoChips', addWho, q=>{ addWho=q; });
     $('addSheet').hidden=false;
     setTimeout(()=>{ if(!SR || editTask) $('inText').focus(); },150);
   }
@@ -1353,14 +1466,14 @@
     const when = isMonth ? 'este mes' : dayLabel(f.date).toLowerCase()+(f.time?' a las '+f.time:'');
     if(editTask){
       const x=editTask;
-      x.text=p.text; x.date=f.date; x.time=f.time; x.created=Date.now(); if(addCat) x.cat=addCat; else delete x.cat;
+      x.text=p.text; x.date=f.date; x.time=f.time; x.created=Date.now(); if(addCat) x.cat=addCat; else delete x.cat; if(addWho) x.quien=addWho; else delete x.quien;
       if(isMonth) x.month=f.month; else delete x.month;
       delete state.log.spoken[x.id+'_pre']; delete state.log.spoken[x.id+'_now'];
       save(); closeAdd(); renderAll();
       toast('Cambiado: '+p.text+' · '+when);
       return;
     }
-    state.tasks.push({ id:newId(), text:p.text, ...f, ...(addCat?{cat:addCat}:{}), done:false, created:Date.now() });
+    state.tasks.push({ id:newId(), text:p.text, ...f, ...(addCat?{cat:addCat}:{}), ...(addWho?{quien:addWho}:{}), done:false, created:Date.now() });
     save(); closeAdd(); if(isMonth) showView('hoy'); renderAll();
     toast('Apuntado: '+p.text+' · '+when);
     if(running) speak(isMonth ? 'Apuntado para este mes.' : 'Apuntado.');
@@ -1539,6 +1652,125 @@
   $('pReset').onclick=()=>{ const u=L().user; state.look={...LOOK_DEF, user:u}; fillLookForm(); lookChanged(); toast('Diseño original'); };
   $('avatar').onclick=()=>{ showView('ajustes'); $('custom').open=true; };
 
+  // ---------- Detalle de una tarea (lista para ir tachando, o tabla) ----------
+  let detTask=null;
+  function openDetail(x){
+    detTask=x; $('toast').classList.remove('show');
+    $('detTitle').textContent=x.text;
+    $('detWhen').textContent=(x.month?'Este mes':dayLabel(x.date)+(x.time?' · '+x.time:''));
+    $('detDone').textContent = x.done ? '↺ Marcar como no hecho' : '✓ Ya está hecho';
+    renderDetail(); $('detSheet').hidden=false;
+  }
+  function renderDetail(){
+    const x=detTask, box=$('detBody'); box.innerHTML='';
+    // Secciones: una línea con título abre sección nueva
+    const secs=[]; let cur={ t:'', lines:[] }; secs.push(cur);
+    for(const l of x.detalle){ if(l.s){ cur={ t:l.s, lines:[] }; secs.push(cur); } if(l.t) cur.lines.push(l); }
+    const toggle=l=>{ l.ok=!l.ok; save(); renderDetail(); renderAll(); };
+    for(const sec of secs){
+      if(!sec.lines.length && !sec.t) continue;
+      const isTable = sec.lines.some(l=>l.t.includes('|'));
+      if(sec.t && !(isTable && sec.t.includes('|'))){ const h=document.createElement('h4'); h.textContent=sec.t; box.appendChild(h); }
+      if(isTable){
+        const tb=document.createElement('table');
+        if(sec.t && sec.t.includes('|')){ const tr=document.createElement('tr'); tr.appendChild(document.createElement('th')); sec.t.split('|').forEach(c=>{ const th=document.createElement('th'); th.textContent=c.trim(); tr.appendChild(th); }); tb.appendChild(tr); }
+        for(const l of sec.lines){
+          const tr=document.createElement('tr'); if(l.ok) tr.className='ok';
+          const td0=document.createElement('td'); const ck=document.createElement('button'); ck.className='ck'; ck.textContent=l.ok?'✓':''; ck.setAttribute('aria-label',(l.ok?'Desmarcar ':'Marcar ')+l.t); ck.onclick=()=>toggle(l); td0.appendChild(ck); tr.appendChild(td0);
+          l.t.split('|').forEach(c=>{ const td=document.createElement('td'); td.className='c'; td.textContent=c.trim(); tr.appendChild(td); });
+          tb.appendChild(tr);
+        }
+        box.appendChild(tb);
+      } else {
+        const ul=document.createElement('ul');
+        for(const l of sec.lines){
+          const li=document.createElement('li'); if(l.ok) li.className='ok';
+          const ck=document.createElement('button'); ck.className='ck'; ck.textContent=l.ok?'✓':''; ck.setAttribute('aria-label',(l.ok?'Desmarcar ':'Marcar ')+l.t); ck.onclick=()=>toggle(l);
+          const sp=document.createElement('span'); sp.className='lt'; sp.textContent=l.t;
+          li.append(ck,sp); ul.appendChild(li);
+        }
+        box.appendChild(ul);
+      }
+    }
+  }
+  const closeDet=()=>{ $('detSheet').hidden=true; detTask=null; };
+  $('detClose').onclick=closeDet;
+  $('detSheet').addEventListener('click',e=>{ if(e.target===$('detSheet')) closeDet(); });
+  $('detDone').onclick=()=>{ const x=detTask; closeDet(); setDone(x,!x.done); };
+  $('detOpts').onclick=()=>{ const x=detTask; closeDet(); openOptions(x); };
+  function applyDetalle(d){
+    const x=state.tasks.find(y=>y.id===d.tarea); if(!x) return false;
+    const det=(x.detalle||[]).filter(l=>l.n!==d.n), prev=(x.detalle||[]).find(l=>l.n===d.n);
+    if(!d.borrar){ const l={ n:d.n, t:okText(d.linea,200) }; const s=okText(d.titulo,60); if(s) l.s=s; if(prev && prev.ok && prev.t===l.t) l.ok=true; det.push(l); }
+    x.detalle=det.sort((a,b)=>a.n-b.n); if(!x.detalle.length) delete x.detalle;
+    return true;
+  }
+
+  // ---------- Borrados propuestos por el Director ----------
+  function addAck(a){ if(!Array.isArray(state.log.pendAck)) state.log.pendAck=[]; if(!state.log.pendAck.includes(a)) state.log.pendAck.push(a); }
+  function renderProps(){
+    const list=state.tasks.filter(x=>x.borrarMotivo!==undefined), box=$('propList');
+    $('propCard').hidden=!list.length; box.innerHTML='';
+    if(!list.length) return;
+    $('propTitle').textContent='🗑️ Borrados propuestos ('+list.length+')';
+    $('propAll').hidden=list.length<2;
+    list.forEach(x=>{
+      const d=document.createElement('div'); d.className='pi';
+      const t=document.createElement('strong'); t.textContent=x.text;
+      const m=document.createElement('p'); m.className='pm'; m.textContent=(x.month?'Este mes':x.date?dayLabel(x.date)+(x.time?' · '+x.time:''):'')+(x.borrarMotivo?' · '+x.borrarMotivo:'');
+      const row=document.createElement('div'); row.className='row';
+      const del=document.createElement('button'); del.className='btn danger'; del.textContent='Borrar'; del.onclick=()=>decideProp(x,true);
+      const keep=document.createElement('button'); keep.className='btn soft'; keep.textContent='Mantener'; keep.onclick=()=>decideProp(x,false);
+      row.append(del,keep); d.append(t,m,row); box.appendChild(d);
+    });
+  }
+  function decideProp(x, borrar){
+    addAck('del:'+x.id); delete x.borrarMotivo;
+    if(borrar){ const i=state.tasks.indexOf(x); if(i>=0) state.tasks.splice(i,1); }
+    save(); renderAll(); toast(borrar?'Borrada':'Se mantiene');
+  }
+  $('propAll').onclick=()=>{
+    const list=state.tasks.filter(x=>x.borrarMotivo!==undefined);
+    if(!confirm('¿Borrar las '+list.length+' tareas propuestas?')) return;
+    list.forEach(x=>{ addAck('del:'+x.id); }); state.tasks=state.tasks.filter(x=>x.borrarMotivo===undefined);
+    save(); renderAll(); toast('Borradas '+list.length);
+  };
+
+  // ---------- Horario fijo ----------
+  const ORD=['lun','mar','mie','jue','vie','sab','dom'];
+  function renderHorario(){
+    const box=$('horList'); if(!box) return; box.innerHTML='';
+    const hs=state.horario||[];
+    if(!hs.length){ const p=document.createElement('p'); p.className='muted small'; p.textContent='Todavía no tienes bloques fijos.'; box.appendChild(p); return; }
+    ORD.forEach(d=>{
+      const bs=hs.filter(b=>b.dia===d).sort((a,b)=>(a.ini||a.fin||'99').localeCompare(b.ini||b.fin||'99')); if(!bs.length) return;
+      const h=document.createElement('p'); h.className='step'; h.style.margin='12px 0 2px'; h.textContent=DIAS_NOMBRE[d][0].toUpperCase()+DIAS_NOMBRE[d].slice(1); box.appendChild(h);
+      const ul=document.createElement('ul'); ul.className='rlist';
+      bs.forEach(b=>{ const li=bloqueItem(b); li.style.cursor='pointer'; li.onclick=()=>openBloque(b); ul.appendChild(li); });
+      box.appendChild(ul);
+    });
+  }
+  let editBl=null, blDay='lun', blWho='';
+  function openBloque(b){
+    editBl=b||null; blDay=b?b.dia:'lun'; blWho=b?(b.quien||''):'';
+    $('horTitle').textContent=b?'Cambiar bloque':'Nuevo bloque fijo';
+    $('hText').value=b?b.texto:''; $('hIni').value=b?(b.ini||''):''; $('hFin').value=b?(b.fin||''):'';
+    const box=$('hDay'); box.innerHTML='';
+    ORD.forEach(d=>{ const x=document.createElement('button'); x.className='chip'; x.type='button'; x.textContent=DIAS_LETRA[d]; x.setAttribute('aria-label',DIAS_NOMBRE[d]); x.setAttribute('aria-pressed',String(d===blDay)); x.onclick=()=>{ blDay=d; [...box.children].forEach(y=>y.setAttribute('aria-pressed',String(y===x))); }; box.appendChild(x); });
+    fillWhoChips('hWho', blWho, q=>{ blWho=q; });
+    $('hDel').hidden=!b; $('horSheet').hidden=false;
+  }
+  const closeBl=()=>{ $('horSheet').hidden=true; editBl=null; };
+  $('btnHorNew').onclick=()=>openBloque(null);
+  $('hCancel').onclick=closeBl;
+  $('horSheet').addEventListener('click',e=>{ if(e.target===$('horSheet')) closeBl(); });
+  $('hSave').onclick=()=>{
+    const b=cleanBloque({ id: editBl?editBl.id:('u-'+newId()), dia:blDay, ini:$('hIni').value, fin:$('hFin').value, texto:$('hText').value, quien:blWho });
+    if(!b){ toast('Escribe qué es'); return; }
+    upsertBloque(b); save(); closeBl(); renderAll(); toast('Guardado');
+  };
+  $('hDel').onclick=()=>{ const b=editBl; closeBl(); state.horario=state.horario.filter(y=>y!==b); save(); renderAll(); toast('Bloque borrado','Deshacer',()=>{ state.horario.push(b); save(); renderAll(); }); };
+
   // ---------- Pantalla de rutinas ----------
   function renderRoutines(){
     const ul=$('rutList'); if(!ul) return; ul.innerHTML='';
@@ -1547,7 +1779,7 @@
     [...state.routines].sort((a,b)=>ord.indexOf(a.days[0])-ord.indexOf(b.days[0])||(a.time||'99').localeCompare(b.time||'99')).forEach(r=>{
       const li=document.createElement('li'); if(!r.active) li.className='off';
       const tx=document.createElement('div'); tx.className='rt';
-      const b=document.createElement('b'); b.textContent=(r.cat?catEmoji(r.cat)+' ':'')+r.text;
+      const b=document.createElement('b'); b.textContent=(r.cat?catEmoji(r.cat)+' ':'')+r.text; if(r.quien){ const wb=whoBadge(r.quien); if(wb) b.prepend(wb); }
       const sm=document.createElement('span'); sm.className='muted small';
       sm.textContent=(r.days.length===7?'Todos los días':r.days.map(d=>DIAS_LETRA[d]).join(' · '))+(r.time?' · '+r.time:'')+(r.active?'':' · en pausa');
       tx.append(b,sm);
@@ -1595,12 +1827,13 @@
   let impPlan=null;
   function readPlan(txt){
     let d; try{ d=JSON.parse(txt); }catch(e){ return { error:'Ese texto no es un plan válido. Revisa que esté completo.' }; }
-    if(!d || typeof d!=='object' || (!Array.isArray(d.rutinas) && !Array.isArray(d.tareas))) return { error:'El plan tiene que traer «rutinas» o «tareas».' };
-    const rutinas=(d.rutinas||[]).map(cleanRoutine), tareas=(d.tareas||[]).map(planTask);
-    const bad=rutinas.filter(x=>!x).length+tareas.filter(x=>!x).length;
+    if(!d || typeof d!=='object' || (!Array.isArray(d.rutinas) && !Array.isArray(d.tareas) && !Array.isArray(d.horario))) return { error:'El plan tiene que traer «rutinas», «tareas» u «horario».' };
+    const rutinas=(d.rutinas||[]).map(cleanRoutine), tareas=(d.tareas||[]).map(planTask), bloques=(d.horario||[]).map(cleanBloque);
+    const bad=rutinas.filter(x=>!x).length+tareas.filter(x=>!x).length+bloques.filter(x=>!x).length;
+    const H=bloques.filter(Boolean);
     const R=rutinas.filter(Boolean), T=tareas.filter(Boolean);
     const rn=R.filter(r=>!state.routines.some(y=>y.id===r.id)).length, tn=T.filter(t=>!state.tasks.some(y=>y.id===t.id)).length;
-    return { R, T, rn, ru:R.length-rn, tn, tu:T.length-tn, bad };
+    return { R, T, H, rn, ru:R.length-rn, tn, tu:T.length-tn, bad };
   }
   const nCosas=(n,uno,varios)=>n+' '+(n===1?uno:varios);
   $('btnImpCheck').onclick=()=>{
@@ -1608,14 +1841,15 @@
     if(p.error){ impPlan=null; info.textContent='⚠️ '+p.error; $('btnImpOk').hidden=true; return; }
     impPlan=p;
     const partes=[nCosas(p.rn,'rutina nueva','rutinas nuevas'), nCosas(p.tn,'tarea nueva','tareas nuevas')];
+    if(p.H.length) partes.push(nCosas(p.H.length,'bloque fijo','bloques fijos'));
     if(p.ru||p.tu) partes.push(nCosas(p.ru+p.tu,'que se actualiza','que se actualizan'));
     info.textContent='Se van a añadir '+partes.join(', ')+'.'+(p.bad?' '+nCosas(p.bad,'elemento no válido se ignora','elementos no válidos se ignoran')+'.':'')+' No se borra nada.';
-    $('btnImpOk').hidden=!(p.R.length||p.T.length);
+    $('btnImpOk').hidden=!(p.R.length||p.T.length||p.H.length);
   };
   $('impText').addEventListener('input',()=>{ impPlan=null; $('btnImpOk').hidden=true; $('impInfo').hidden=true; });
   $('btnImpOk').onclick=()=>{
     if(!impPlan) return;
-    impPlan.R.forEach(upsertRoutine); impPlan.T.forEach(upsertTask);
+    impPlan.R.forEach(upsertRoutine); impPlan.T.forEach(upsertTask); impPlan.H.forEach(upsertBloque);
     const msg='Importado: '+nCosas(impPlan.R.length,'rutina','rutinas')+' y '+nCosas(impPlan.T.length,'tarea','tareas');
     impPlan=null; $('impText').value=''; $('impInfo').hidden=true; $('btnImpOk').hidden=true;
     save(); materializeRoutines(); renderAll(); toast(msg);
@@ -1637,26 +1871,41 @@
       const k=ensureKey();
       const r=await fetch(API_BASE+'/api/estado?k='+k,{cache:'no-store'});
       if(!r.ok) throw new Error('estado '+r.status);
-      const est=await r.json(), inbox=est.inbox||[], rutinas=est.rutinas||[], ack=[];
-      let fromPhone=0, fromDir=0;
+      const est=await r.json(), inbox=est.inbox||[], rutinas=est.rutinas||[], ack=['v2',...(state.log.pendAck||[])];
+      const sentAcks=[...(state.log.pendAck||[])];
+      let fromPhone=0, fromDir=0, newProps=0;
       for(const raw of inbox){
-        ack.push(raw.id);
-        const t = raw.from==='director' ? planTask({ id:raw.id, texto:raw.text, fecha:raw.date, hora:raw.time, categoria:raw.cat }) : raw;
+        ack.push(raw.id+'@'+raw.created);
+        const t = raw.from==='director' ? planTask({ id:raw.id, texto:raw.text, fecha:raw.date, hora:raw.time, categoria:raw.cat, quien:raw.quien }) : raw;
         if(!t) continue;
         if(raw.month && !raw.date) t.month=raw.month;
         const res = raw.from==='director' ? upsertTask(t) : (state.tasks.some(x=>x.id===t.id) ? 'old' : (state.tasks.push(t),'new'));
         if(res!=='old'){ if(raw.from==='director') fromDir++; else fromPhone++; }
       }
       for(const raw of rutinas){ ack.push('rut:'+raw.id); const ru=cleanRoutine(raw); if(ru){ upsertRoutine(ru); fromDir++; } }
+      for(const raw of est.horario||[]){ ack.push('hor:'+raw.id); const b=cleanBloque(raw); if(b){ upsertBloque(b); fromDir++; } }
+      if((est.detalle||[]).length) materializeRoutines();
+      for(const d of est.detalle||[]){
+        if(applyDetalle(d)){ ack.push('det:'+d.id+'@'+d.at); fromDir++; }
+        else if(Date.now()-(+d.at||0) > 7*86400000) ack.push('det:'+d.id+'@'+d.at);   // la tarea ya no existe
+      }
+      for(const pr of est.propuestas||[]){
+        const x=state.tasks.find(y=>y.id===pr.id);
+        if(!x){ ack.push('del:'+pr.id); continue; }
+        if(state.log.pendAck && state.log.pendAck.includes('del:'+pr.id)) continue;
+        if(x.borrarMotivo===undefined){ x.borrarMotivo=pr.motivo||''; newProps++; }
+      }
+      if(newProps){ fromDir++; renderAll(); }
       if(fromPhone||fromDir){
         materializeRoutines();
         try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} renderAll(); pushNative();
         const m=[]; if(fromDir) m.push('El Director ha apuntado '+nCosas(fromDir,'cosa','cosas')); if(fromPhone) m.push((fromPhone===1?'Has apuntado 1 cosa':'Has apuntado '+fromPhone+' cosas')+' desde el iPhone');
         toast(m.join(' · '));
       }
-      const body={ ack, state:{ tasks: state.tasks, routines: state.routines, rutMade: state.log.rutMade||[], user: (state.look&&state.look.user)||'', title:(state.look&&state.look.title)||'Allons-y', tz: Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Madrid' } };
+      const body={ ack, state:{ tasks: state.tasks, routines: state.routines, horario: state.horario||[], rutMade: state.log.rutMade||[], user: (state.look&&state.look.user)||'', title:(state.look&&state.look.title)||'Allons-y', tz: Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Madrid' } };
       const r2=await fetch(API_BASE+'/api/sync?k='+k,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
       if(!r2.ok) throw new Error('sync '+r2.status);
+      if(sentAcks.length){ state.log.pendAck=(state.log.pendAck||[]).filter(a=>!sentAcks.includes(a)); try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
       lastSyncOk=Date.now(); syncErr='';
     }catch(e){ syncErr = navigator.onLine ? 'No se ha podido guardar en internet' : 'Sin conexión'; }
     finally{ syncing=false; renderSync(); }
@@ -1720,12 +1969,12 @@
   setInterval(()=>{ if(document.visibilityState==='visible') doSync(); }, 5*60000);
 
   // ---------- Copia de seguridad ----------
-  function refreshBackup(){ const b=$('backup'); if(b && document.activeElement!==b) b.value=JSON.stringify({tasks:state.tasks,routines:state.routines,settings:{...state.settings,syncKey:undefined},look:state.look}); }
+  function refreshBackup(){ const b=$('backup'); if(b && document.activeElement!==b) b.value=JSON.stringify({tasks:state.tasks,routines:state.routines,horario:state.horario,settings:{...state.settings,syncKey:undefined},look:state.look}); }
   $('btnCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('backup').value); toast('Copiado'); }catch(e){ $('backup').select(); toast('Selecciónalo y cópialo a mano'); } };
   $('btnRestore').onclick=()=>{
     try{ const d=JSON.parse($('backup').value); if(!Array.isArray(d.tasks)) throw 0;
       const key=state.settings.syncKey;
-      state.tasks=d.tasks; if(Array.isArray(d.routines)) state.routines=d.routines.map(cleanRoutine).filter(Boolean);
+      state.tasks=d.tasks; if(Array.isArray(d.routines)) state.routines=d.routines.map(cleanRoutine).filter(Boolean); if(Array.isArray(d.horario)) state.horario=d.horario.map(cleanBloque).filter(Boolean);
       state.settings={...defaults.settings,...(d.settings||{}),syncKey:key};
       if(d.look){ const lk={...d.look}; ['avatar','bg'].forEach(f=>{ if(lk[f] && !/^data:image\/(png|jpe?g|webp|gif);base64,/.test(lk[f])) delete lk[f]; }); state.look=lk; }
       save(); location.reload();
