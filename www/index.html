@@ -365,6 +365,12 @@
       <button class="btn soft mt" id="btnRutNew">＋ Nueva rutina</button>
     </div>
 
+    <div class="card" id="trashCard" hidden>
+      <h2>🗑️ Papelera</h2>
+      <p class="muted small" style="margin:-4px 0 6px">Lo que ha borrado el Director. Se guarda 7 días por si quieres recuperarlo.</p>
+      <ul class="rlist" id="trashList"></ul>
+    </div>
+
     <div class="card" id="horCard">
       <h2>🗓️ Horario fijo</h2>
       <p class="muted small" style="margin:-4px 0 6px">Lo que se repite cada semana (trabajo, clases, piscina…). Sale en gris en cada día y el Director lo tiene en cuenta para no poner nada encima.</p>
@@ -729,6 +735,7 @@
     tasks: [],
     routines: [],
     horario: [],
+    papelera: [],
     settings: { interval: 60, before: 10, start: '08:00', end: '22:00', morning: '08:30', night: '21:30', rate: 0.95, voice: '', voiceOn: true, keepScreen: false, sync: true, syncKey: '' },
     look: null,
     log: { lastSummary: 0, spoken: {}, inbox: [], rutMade: [], pendAck: [] }
@@ -754,7 +761,7 @@
       const raw = localStorage.getItem(KEY);
       if(!raw) return structuredClone(defaults);
       const s = JSON.parse(raw);
-      return { tasks: s.tasks||[], routines: Array.isArray(s.routines)?s.routines:[], horario: Array.isArray(s.horario)?s.horario:[], settings: {...defaults.settings, ...(s.settings||{})}, look: s.look||null, log: {...defaults.log, ...(s.log||{})} };
+      return { tasks: s.tasks||[], routines: Array.isArray(s.routines)?s.routines:[], horario: Array.isArray(s.horario)?s.horario:[], papelera: Array.isArray(s.papelera)?s.papelera:[], settings: {...defaults.settings, ...(s.settings||{})}, look: s.look||null, log: {...defaults.log, ...(s.log||{})} };
     }catch(e){ return structuredClone(defaults); }
   }
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} refreshBackup(); if(typeof scheduleSync==='function') scheduleSync(); pushNative(); }
@@ -796,6 +803,7 @@
     const o={ id, text:t, days, time:okTime(x.time??x.hora), cat:okCat(x.cat??x.categoria), active:![false,0,'0','no','false'].includes(x.active??x.activa) };
     const q=okQuien(x.quien); if(q) o.quien=q;
     const rc=okUrl(x.receta); if(rc) o.receta=rc;
+    if(x.from==='director') o.from='director';
     const d=cleanDetalle(x.detalle); if(d.length) o.detalle=d.map(l=>{ const c={...l}; delete c.ok; return c; });
     return o;
   }
@@ -817,6 +825,7 @@
     if(!dia || !t) return null;
     const ini=okTime(x.ini??x.inicio), fin=okTime(x.fin);
     const o={ id: okId(x.id)||('b-'+hashStr(dia+ini+t)), dia, ini, fin, texto:t, quien:okQuien(x.quien) };
+    if(x.from==='director') o.from='director';
     const av=okText(x.aviso,80);
     if(av){ let ah=okTime(x.avisoHora??x.aviso_hora); const am=Math.trunc(+(x.aviso_min??x.avisoMin));
       if(!ah && ini){ const m=hmToMin(ini)-(am>=0&&am<=600?am:30); if(m>=0) ah=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); }
@@ -1463,7 +1472,7 @@
     const lim = hmToMin(state.settings.night || '20:00');
     $('btnSumHoy').hidden = hmToMin(nowHM()) < Math.min(lim, hmToMin('20:00'));
   }
-  function renderAll(){ renderRoutines(); renderHorario(); renderProps(); renderSumBtn(); renderHead(); renderVoice(); renderInbox(); renderNext(); renderToday(); renderMonth(); renderDays(); renderDone(); }
+  function renderAll(){ renderRoutines(); renderHorario(); renderProps(); renderTrash(); renderSumBtn(); renderHead(); renderVoice(); renderInbox(); renderNext(); renderToday(); renderMonth(); renderDays(); renderDone(); }
 
   // ---------- Acciones sobre tareas ----------
   function setDone(x, val){
@@ -1942,7 +1951,7 @@
     applyLines(x, d); return true;
   }
   function applyLines(x, d){
-    if(d.vaciar){ delete x.detalle; return; }
+    if(d.vaciar){ x.detalle=(x.detalle||[]).filter(l=>l.mine); if(!x.detalle.length) delete x.detalle; return; }
     const det=(x.detalle||[]).filter(l=>l.n!==d.n), prev=(x.detalle||[]).find(l=>l.n===d.n);
     if(!d.borrar){ const l={ n:d.n, t:okText(d.linea,200) }; const s=okText(d.titulo,60); if(s) l.s=s; if(prev && prev.ok && prev.t===l.t) l.ok=true; det.push(l); }
     x.detalle=det.sort((a,b)=>a.n-b.n); if(!x.detalle.length) delete x.detalle;
@@ -2015,6 +2024,31 @@
   };
   $('hDel').onclick=()=>{ const b=editBl; closeBl(); state.horario=state.horario.filter(y=>y!==b); save(); renderAll(); toast('Bloque borrado','Deshacer',()=>{ state.horario.push(b); save(); renderAll(); }); };
 
+  // ---------- Papelera (lo que borra el Director, 7 días) ----------
+  function renderTrash(){
+    const lim=Date.now()-7*86400000;
+    if((state.papelera||[]).some(e=>e.at<lim)){ state.papelera=state.papelera.filter(e=>e.at>=lim); try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+    const list=state.papelera||[], ul=$('trashList'); $('trashCard').hidden=!list.length; ul.innerHTML='';
+    [...list].reverse().forEach(e=>{
+      const li=document.createElement('li');
+      const tx=document.createElement('div'); tx.className='rt';
+      const b=document.createElement('b'); b.textContent=(e.tipo==='rutina'?'🔁 ':e.tipo==='bloque'?'🗓️ ':'')+(e.item.text||e.item.texto);
+      const sm=document.createElement('span'); sm.className='muted small';
+      const left=Math.max(1,Math.ceil((e.at+7*86400000-Date.now())/86400000));
+      sm.textContent=(e.motivo?e.motivo+' · ':'')+'se borra del todo en '+nCosas(left,'día','días');
+      tx.append(b,sm);
+      const rb=document.createElement('button'); rb.className='chip'; rb.textContent='Recuperar';
+      rb.onclick=()=>{
+        const key={ tarea:'tasks', rutina:'routines', bloque:'horario' }[e.tipo];
+        const it={...e.item}; delete it.from;   // lo recuperado pasa a ser tuyo: el Director ya no puede borrarlo
+        if(!state[key].some(y=>y.id===it.id)) state[key].push(it);
+        (e.inst||[]).forEach(t=>{ if(!state.tasks.some(y=>y.id===t.id)) state.tasks.push(t); });
+        state.papelera=state.papelera.filter(y=>y!==e); save(); renderAll(); toast('Recuperado');
+      };
+      li.append(tx,rb); ul.appendChild(li);
+    });
+  }
+
   // ---------- Pantalla de rutinas ----------
   function renderRoutines(){
     const ul=$('rutList'); if(!ul) return; ul.innerHTML='';
@@ -2072,7 +2106,8 @@
   function readPlan(txt){
     let d; try{ d=JSON.parse(txt); }catch(e){ return { error:'Ese texto no es un plan válido. Revisa que esté completo.' }; }
     if(!d || typeof d!=='object' || (!Array.isArray(d.rutinas) && !Array.isArray(d.tareas) && !Array.isArray(d.horario))) return { error:'El plan tiene que traer «rutinas», «tareas» u «horario».' };
-    const rutinas=(d.rutinas||[]).map(cleanRoutine), tareas=(d.tareas||[]).map(planTask), bloques=(d.horario||[]).map(cleanBloque);
+    const dir = d.origen==='director-casa' ? {from:'director'} : {};
+    const rutinas=(d.rutinas||[]).map(x=>cleanRoutine(x&&typeof x==='object'?{...x,...dir}:x)), tareas=(d.tareas||[]).map(x=>{ const t=planTask(x); if(t && !dir.from) delete t.from; return t; }), bloques=(d.horario||[]).map(x=>cleanBloque(x&&typeof x==='object'?{...x,...dir}:x));
     const bad=rutinas.filter(x=>!x).length+tareas.filter(x=>!x).length+bloques.filter(x=>!x).length;
     const H=bloques.filter(Boolean);
     const R=rutinas.filter(Boolean), T=tareas.filter(Boolean);
@@ -2140,6 +2175,17 @@
         if(x.borrarMotivo===undefined){ x.borrarMotivo=pr.motivo||''; newProps++; }
       }
       if(newProps){ fromDir++; renderAll(); }
+      let borrados=0;
+      for(const d of est.borrar||[]){
+        ack.push('bor:'+d.id);
+        const lists={ tarea:'tasks', rutina:'routines', bloque:'horario' }, key=lists[d.tipo]; if(!key) continue;
+        const arr=state[key]||[], i=arr.findIndex(y=>y.id===d.ref); if(i<0) continue;
+        const item=arr.splice(i,1)[0];
+        // Si es una rutina, se van también sus tareas aún sin hacer (vuelven si la recuperas)
+        let inst=[]; if(d.tipo==='rutina'){ inst=state.tasks.filter(y=>y.rutina===d.ref && !y.done); state.tasks=state.tasks.filter(y=>!inst.includes(y)); }
+        state.papelera.push({ tipo:d.tipo, item, ...(inst.length?{inst}:{}), motivo:d.motivo||'', at:Date.now() }); borrados++;
+      }
+      if(borrados){ renderAll(); toast('El Director ha borrado '+nCosas(borrados,'cosa','cosas'),'Ver',()=>{ showView('ajustes'); setTimeout(()=>$('trashCard').scrollIntoView({behavior:'smooth'}),100); }); }
       if(fromPhone||fromDir){
         materializeRoutines();
         try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} renderAll(); pushNative();
