@@ -54,6 +54,20 @@ public class Almacen {
                 r.put(v);
             } catch (Exception ignored) {}
         }
+        // Avisos ligados al horario fijo («Mochila de piscina» a las 17:15)
+        JSONArray hs = e.optJSONArray("horario");
+        if (hs != null) for (int i = 0; i < hs.length(); i++) {
+            JSONObject b = hs.optJSONObject(i); if (b == null || !esMio(b)) continue;
+            String av = b.optString("aviso", ""), ah = b.optString("avisoHora", ""), bid = b.optString("id");
+            if (av.isEmpty() || ah.isEmpty() || !dow.equals(b.optString("dia"))) continue;
+            String id = "a-" + bid + "-" + hoy;
+            if (ids.contains(id) || hechas.contains("a:" + bid + "|" + hoy)) continue;
+            try {
+                JSONObject v = new JSONObject();
+                v.put("id", id); v.put("text", av); v.put("date", hoy); v.put("time", ah); v.put("done", false);
+                r.put(v);
+            } catch (Exception ignored) {}
+        }
         return r;
     }
     static boolean esMio(JSONObject x) { String q = x.optString("quien", ""); return q.isEmpty() || q.equals("lucia") || q.equals("familia"); }
