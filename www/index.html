@@ -584,6 +584,7 @@
     </div>
     <div id="detBody"></div>
     <button class="btn soft mt" id="detSay" style="margin-top:18px">🔊 Leer lo que falta</button>
+    <button class="btn soft mt" id="detMerge" hidden>📋 Juntarlas en una sola tarea «Compra»</button>
     <button class="btn soft mt" id="detTpl" hidden>💾 Usar esta lista siempre en la rutina</button>
     <button class="btn ok mt" id="detDone">✓ Ya está hecho</button>
     <button class="btn soft mt" id="detOpts">Más opciones</button>
@@ -1300,6 +1301,42 @@
     const b = document.createElement('button'); b.className='btn ok'; b.textContent='✓ Ya está hecho'; b.onclick=()=>setDone(x,true);
     card.append(lab, when, what, b);
   }
+  // Una tarea suelta de comprar: categoría compra (o «Comprar …») y sin lista dentro
+  const esCosaDeComprar = x => !x.rutina && !x.aviso && !(x.detalle && x.detalle.length) && (x.cat==='compra' || /^compra(r)?\s/i.test(x.text||'')) && !/^compra\s+(en|del?|semanal|grande|lidl|mercadona|carrefour|alimerka|dia)\b/i.test(x.text||'');
+  function groupItem(list, date){
+    const done=list.filter(x=>x.done).length, all=list.every(x=>x.done);
+    const li=document.createElement('li'); li.className='task'+(all?' done':'');
+    const ck=document.createElement('button'); ck.className='check'; ck.textContent='✓';
+    ck.setAttribute('aria-label','Abrir la lista de la compra'); ck.onclick=()=>openGroup(date);
+    const body=document.createElement('button'); body.className='tbody';
+    const t=document.createElement('span'); t.className='t'; t.textContent='🛒 Lista de la compra';
+    const h=document.createElement('span'); h.className='h'; h.textContent=(done?done+' de ':'')+list.length+' cosas · pulsa para abrirla';
+    body.append(t,h); body.onclick=()=>openGroup(date);
+    li.append(ck,body); return li;
+  }
+  let groupDate=null;
+  function groupList(){ return state.tasks.filter(x=>x.date===groupDate && esCosaDeComprar(x)).sort((a,b)=>(a.created||0)-(b.created||0)); }
+  function openGroup(date){
+    groupDate=date; detTask=null; $('toast').classList.remove('show');
+    $('detTitle').textContent='🛒 Lista de la compra';
+    ['detDone','detTpl','detOpts'].forEach(id=>$(id).hidden=true); $('detMerge').hidden=false;
+    renderGroup(); $('detSheet').hidden=false;
+  }
+  function renderGroup(){
+    const list=groupList(), box=$('detBody'); box.innerHTML='';
+    const d=list.filter(x=>x.done).length;
+    $('detWhen').textContent=dayLabel(groupDate)+' · '+(d?d+' de ':'')+list.length+' cosas';
+    const ul=document.createElement('ul');
+    // Sin tachar primero; lo tachado baja al final
+    [...list.filter(x=>!x.done), ...list.filter(x=>x.done)].forEach(x=>{
+      const li=document.createElement('li'); if(x.done) li.className='ok';
+      const ck=document.createElement('button'); ck.className='ck'; ck.textContent=x.done?'✓':''; ck.setAttribute('aria-label',(x.done?'Desmarcar ':'Tachar ')+x.text);
+      ck.onclick=()=>{ x.done=!x.done; if(x.done){ x.doneAt=nowHM(); x.doneDate=todayStr(); try{ navigator.vibrate && navigator.vibrate(30); }catch(e){} } else { delete x.doneAt; delete x.doneDate; } save(); renderGroup(); renderAll(); };
+      const sp=document.createElement('span'); sp.className='lt'; sp.textContent=x.text.replace(/^comprar\s+/i,'').replace(/^./,c=>c.toUpperCase());
+      li.append(ck,sp); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
   function taskItem(x){
     const li=document.createElement('li'); li.className='task'+(x.done?' done':'');
     const ck=document.createElement('button'); ck.className='check'; ck.textContent='✓';
@@ -1352,10 +1389,14 @@
     const blocks = cat ? [] : bloquesOn(date);
     const items = state.tasks.filter(x=>x.date===date && (!cat || x.cat===cat) && (!onlyMine || mine(x))).sort((a,b)=>(a.done-b.done)||(a.time||'99:99').localeCompare(b.time||'99:99'));
     if(!items.length && !blocks.length){ const li=document.createElement('li'); li.className='empty'; li.textContent='Nada apuntado.'; ul.appendChild(li); return; }
+    // Las cosas de comprar sueltas (sin lista propia) se juntan en una sola «Lista de la compra»
+    const sueltas = items.filter(esCosaDeComprar);
+    const resto = sueltas.length>=2 ? items.filter(x=>!sueltas.includes(x)) : items;
     // Bloques fijos intercalados por hora con las tareas
-    const all=[...items.map(x=>({k:x.done?'~':(x.time||'99:99'),x})), ...blocks.map(b=>({k:b.ini||b.fin||'00:00',b}))];
+    const all=[...resto.map(x=>({k:x.done?'~':(x.time||'99:99'),x})), ...blocks.map(b=>({k:b.ini||b.fin||'00:00',b}))];
+    if(sueltas.length>=2){ const tm=sueltas.map(x=>x.time).filter(Boolean).sort()[0]; all.push({k: sueltas.every(x=>x.done)?'~':(tm||'99:98'), g:sueltas, date}); }
     all.sort((a,b)=>a.k.localeCompare(b.k));
-    all.forEach(e=>ul.appendChild(e.x?taskItem(e.x):bloqueItem(e.b)));
+    all.forEach(e=>ul.appendChild(e.x?taskItem(e.x):e.g?groupItem(e.g,e.date):bloqueItem(e.b)));
     if(!items.length){ const li=document.createElement('li'); li.className='empty'; li.textContent='Nada apuntado.'; ul.appendChild(li); }
   }
   function renderToday(){
@@ -1749,7 +1790,8 @@
   // ---------- Detalle de una tarea (lista para ir tachando, o tabla) ----------
   let detTask=null;
   function openDetail(x){
-    detTask=x; $('toast').classList.remove('show');
+    detTask=x; groupDate=null; $('toast').classList.remove('show');
+    ['detDone','detOpts'].forEach(id=>$(id).hidden=false); $('detMerge').hidden=true;
     $('detTitle').textContent=x.text;
     $('detWhen').textContent=(x.month?'Este mes':dayLabel(x.date)+(x.time?' · '+x.time:''))+' · '+detCount(x);
     $('detDone').textContent = x.done ? '↺ Marcar como no hecho' : '✓ Ya está hecho';
@@ -1795,12 +1837,25 @@
       }
     }
   }
-  const closeDet=()=>{ $('detSheet').hidden=true; detTask=null; };
+  const closeDet=()=>{ $('detSheet').hidden=true; detTask=null; groupDate=null; };
   $('detClose').onclick=closeDet; $('detX').onclick=closeDet;
   $('detSheet').addEventListener('click',e=>{ if(e.target===$('detSheet')) closeDet(); });
   $('detDone').onclick=()=>{ const x=detTask; closeDet(); setDone(x,!x.done); };
   $('detOpts').onclick=()=>{ const x=detTask; closeDet(); openOptions(x); };
-  $('detSay').onclick=()=>{ if(detTask) speak(faltaText(detTask)); };
+  $('detSay').onclick=()=>{
+    if(detTask) return speak(faltaText(detTask));
+    if(groupDate){ const q=groupList().filter(x=>!x.done).map(x=>x.text.replace(/^comprar\s+/i,'')); speak(q.length ? 'Te '+(q.length===1?'falta una cosa':'faltan '+q.length+' cosas')+': '+(q.length<2?q.join(''):q.slice(0,-1).join(', ')+' y '+q[q.length-1])+'.' : 'Ya lo has tachado todo.'); }
+  };
+  // Convierte las tareas sueltas en una sola tarea «Compra» con su lista (conserva lo tachado)
+  $('detMerge').onclick=()=>{
+    const list=groupList(); if(list.length<2) return;
+    if(!confirm('¿Juntar estas '+list.length+' cosas en una sola tarea «Compra»?')) return;
+    const tm=list.map(x=>x.time).filter(Boolean).sort()[0]||'';
+    const x={ id:newId(), text:'Compra', date:groupDate, time:tm, cat:'compra', done:false, created:Date.now(),
+      detalle:list.map((y,i)=>({ n:i+1, t:y.text.replace(/^comprar\s+/i,'').replace(/^./,c=>c.toUpperCase()), ...(y.done?{ok:true}:{}) })) };
+    state.tasks=state.tasks.filter(y=>!list.includes(y)); state.tasks.push(x);
+    save(); renderAll(); openDetail(x); toast('Juntadas en «Compra»');
+  };
   $('detTpl').onclick=()=>{
     const x=detTask, r=x && state.routines.find(y=>y.id===x.rutina); if(!r) return;
     r.detalle=(x.detalle||[]).map(l=>{ const c={...l}; delete c.ok; return c; }); save(); renderAll();
