@@ -79,6 +79,12 @@
   .det table{width:100%;border-collapse:collapse;font-size:.9em}
   .det th,.det td{padding:6px 4px;border-top:1px solid var(--line);text-align:left}
   .det tr.ok td.c{text-decoration:line-through;opacity:.55}
+  .addline{display:flex;gap:8px;margin:16px 0 4px}
+  .addline input{flex:1;min-width:0}
+  .addline button{flex:0 0 auto;width:auto;padding:0 18px}
+  .det li .rm{margin-left:auto;border:0;background:none;color:var(--muted);font-size:1.1em;min-width:40px;min-height:40px}
+  .rec{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:12px;text-decoration:none;font-size:1.25em}
+  a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
   .propc .pi{padding:10px 0;border-top:1px solid var(--line)}
   .propc .pm{font-size:.88em;color:var(--muted);margin:2px 0 8px}
   .row > *{flex:1;min-width:0}
@@ -582,7 +588,15 @@
       <div class="dt"><h3 id="detTitle"></h3><p class="muted small" id="detWhen" style="margin:2px 0 0"></p></div>
       <button class="x" id="detX" aria-label="Cerrar">✕</button>
     </div>
+    <a class="btn main" id="detRec" href="#" target="_blank" rel="noopener noreferrer" hidden style="margin:6px 0 4px">📖 Ver la receta</a>
     <div id="detBody"></div>
+    <div id="addLineBox">
+      <div class="addline">
+        <input id="addLine" placeholder="Añadir algo a la lista…" maxlength="200" autocomplete="off" enterkeyhint="done">
+        <button class="btn main" id="addLineBtn" aria-label="Añadir a la lista">＋</button>
+      </div>
+      <div class="chips" id="addLineSec"></div>
+    </div>
     <button class="btn soft mt" id="detSay" style="margin-top:18px">🔊 Leer lo que falta</button>
     <button class="btn soft mt" id="detMerge" hidden>📋 Juntarlas en una sola tarea «Compra»</button>
     <button class="btn soft mt" id="detTpl" hidden>💾 Usar esta lista siempre en la rutina</button>
@@ -653,6 +667,8 @@
     <p class="muted" id="optWhen" style="margin:0 0 16px"></p>
     <button class="btn ok" id="optDone">✓ Ya está hecho</button>
     <button class="btn soft mt" id="optEdit">✏️ Cambiar el texto, el día o la hora</button>
+    <button class="btn soft mt" id="optRec">📖 Poner enlace de receta</button>
+    <button class="btn soft mt" id="optList">📋 Añadirle una lista</button>
     <button class="btn soft mt" id="optMove">Pasar a mañana</button>
     <button class="btn soft mt" id="optToday">Pasar a hoy</button>
     <button class="btn soft mt" id="optMonth">Dejarlo para este mes, sin día</button>
@@ -764,12 +780,13 @@
   const okId = v => typeof v==='string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : '';
   const okText = (v,n=300) => String(v??'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s{2,}/g,' ').trim().slice(0,n);
   const okDate = v => typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
+  const okUrl = v => { try{ const u=new URL(String(v||'').trim()); return u.protocol==='https:' && u.href.length<=400 ? u.href : ''; }catch(e){ return ''; } };
   const okTime = v => typeof v==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
   const okDias = v => { const a=Array.isArray(v)?v:String(v||'').split(/[,\s]+/); const r=[]; for(const d of a){ const i=DIAS.indexOf(sinTildes(d).slice(0,3)); if(i>=0 && !r.includes(DIAS[i])) r.push(DIAS[i]); } return r.sort((a,b)=>((DIAS.indexOf(a)+6)%7)-((DIAS.indexOf(b)+6)%7)); };
   function cleanDetalle(a){
     if(!Array.isArray(a)) return [];
     const out=[];
-    for(const l of a.slice(0,200)){ const n=Math.trunc(+(l&&l.n)), t=okText(l&&l.t,200); if(!(n>=1&&n<=200) || (!t && !(l&&l.s)) || out.some(y=>y.n===n)) continue; const o={n,t}; const sc=okText(l.s,60); if(sc) o.s=sc; if(l.ok) o.ok=true; out.push(o); }
+    for(const l of a.slice(0,200)){ const n=Math.trunc(+(l&&l.n)), t=okText(l&&l.t,200); if(!(n>=1&&n<=200) || (!t && !(l&&l.s)) || out.some(y=>y.n===n)) continue; const o={n,t}; const sc=okText(l.s,60); if(sc) o.s=sc; if(l.ok) o.ok=true; if(l.mine){ o.mine=true; const se=okText(l.sec,60); if(se) o.sec=se; } out.push(o); }
     return out.sort((a,b)=>a.n-b.n);
   }
   function cleanRoutine(x){
@@ -778,6 +795,7 @@
     if(!id || !t || !days.length) return null;
     const o={ id, text:t, days, time:okTime(x.time??x.hora), cat:okCat(x.cat??x.categoria), active:![false,0,'0','no','false'].includes(x.active??x.activa) };
     const q=okQuien(x.quien); if(q) o.quien=q;
+    const rc=okUrl(x.receta); if(rc) o.receta=rc;
     const d=cleanDetalle(x.detalle); if(d.length) o.detalle=d.map(l=>{ const c={...l}; delete c.ok; return c; });
     return o;
   }
@@ -790,6 +808,7 @@
       ...(fecha?{date:fecha,time:hora}:{date:'',time:'',month:monthStr()}) };
     const c=okCat(x.categoria??x.cat); if(c) o.cat=c;
     const q=okQuien(x.quien); if(q) o.quien=q;
+    if(x.receta!==undefined) o.receta=okUrl(x.receta);   // '' = quitar
     return o;
   }
   function cleanBloque(x){
@@ -808,8 +827,9 @@
   // Mete o actualiza una tarea (si ya existe, cambia texto, día, hora y tipo, pero no si está hecha)
   function upsertTask(t){
     const x=state.tasks.find(y=>y.id===t.id);
-    if(!x){ state.tasks.push(t); return 'new'; }
+    if(!x){ if(!t.receta) delete t.receta; state.tasks.push(t); return 'new'; }
     if(x.done) return 'old';
+    if(t.receta!==undefined && (x.receta||'')!==t.receta){ if(t.receta) x.receta=t.receta; else delete x.receta; if(x.text===t.text && x.date===t.date && x.time===t.time) return 'upd'; }
     if(x.text===t.text && x.date===t.date && x.time===t.time && (x.cat||'')===(t.cat||x.cat||'') && (x.quien||'')===(t.quien||x.quien||'')) return 'old';
     x.text=t.text; x.date=t.date; x.time=t.time; if(t.month) x.month=t.month; else delete x.month; if(t.cat) x.cat=t.cat; if(t.quien) x.quien=t.quien;
     delete state.log.spoken[x.id+'_pre']; delete state.log.spoken[x.id+'_now'];
@@ -830,7 +850,7 @@
       const key=r.id+'|'+t, id='r-'+r.id+'-'+t;
       if(made.has(key)) continue;
       made.add(key);
-      if(!state.tasks.some(x=>x.id===id)){ state.tasks.push({ id, text:r.text, date:t, time:r.time||'', ...(r.cat?{cat:r.cat}:{}), ...(r.quien?{quien:r.quien}:{}), ...(r.detalle&&r.detalle.length?{detalle:r.detalle.map(l=>({...l}))}:{}), rutina:r.id, done:false, created:Date.now() }); n++; }
+      if(!state.tasks.some(x=>x.id===id)){ state.tasks.push({ id, text:r.text, date:t, time:r.time||'', ...(r.cat?{cat:r.cat}:{}), ...(r.quien?{quien:r.quien}:{}), ...(r.detalle&&r.detalle.length?{detalle:r.detalle.map(l=>({...l}))}:{}), ...(r.receta?{receta:r.receta}:{}), rutina:r.id, done:false, created:Date.now() }); n++; }
     }
     // Avisos ligados al horario fijo
     for(const b of state.horario||[]){
@@ -1319,7 +1339,8 @@
   function openGroup(date){
     groupDate=date; detTask=null; $('toast').classList.remove('show');
     $('detTitle').textContent='🛒 Lista de la compra';
-    ['detDone','detTpl','detOpts'].forEach(id=>$(id).hidden=true); $('detMerge').hidden=false;
+    ['detDone','detTpl','detOpts','detRec'].forEach(id=>$(id).hidden=true); $('detMerge').hidden=false;
+    $('addLine').value=''; $('addLineSec').innerHTML='';
     renderGroup(); $('detSheet').hidden=false;
   }
   function renderGroup(){
@@ -1351,6 +1372,7 @@
     if(!x.done && !x.aviso && mine(x)){ const c=chocaCon(x.date,x.time); if(c) h.textContent += ' · ⚠️ choca con '+c.texto; }
     body.append(t,h); body.onclick=()=> (x.detalle && x.detalle.length) ? openDetail(x) : openOptions(x);
     const more=document.createElement('button'); more.className='more'; more.textContent='⋯'; more.setAttribute('aria-label','Opciones'); more.onclick=()=>openOptions(x);
+    if(x.receta){ const a=document.createElement('a'); a.className='rec'; a.href=x.receta; a.target='_blank'; a.rel='noopener noreferrer'; a.textContent='📖'; a.setAttribute('aria-label','Ver la receta de '+x.text); li.append(ck,body,a,more); return li; }
     li.append(ck,body,more); return li;
   }
   let catFilter='', onlyMine=false;
@@ -1476,7 +1498,8 @@
     for(const l of [...(x.detalle||[])].sort((a,b)=>a.n-b.n)){
       if(l.s) sec=l.s;
       if(!l.t || l.ok) continue;
-      const o={ n:++n, t:l.t }; if(sec && sec!==lastSec){ o.s=sec; lastSec=sec; }
+      const ss=l.mine?(l.sec||''):sec;
+      const o={ n:++n, t:l.t }; if(ss && ss!==lastSec){ o.s=ss; lastSec=ss; }
       det.push(o);
     }
     tgt.detalle=det; save(); renderAll(); toast('Pasado a «'+tgt.text+'»');
@@ -1487,7 +1510,7 @@
     const q=(x.detalle||[]).filter(l=>l.t && !l.ok);
     if(!q.length) return 'Ya has tachado todo de '+x.text+'.';
     const g=[]; let sec='';
-    for(const l of [...x.detalle].sort((a,b)=>a.n-b.n)){ if(l.s) sec=l.s.includes('|')?'':l.s; if(l.t && !l.ok){ let e=g.find(y=>y.s===sec); if(!e) g.push(e={s:sec,l:[]}); e.l.push(l.t.split('|')[0].trim()); } }
+    for(const l of [...x.detalle].sort((a,b)=>a.n-b.n)){ if(l.s) sec=l.s.includes('|')?'':l.s; const ss=l.mine?(l.sec||''):sec; if(l.t && !l.ok){ let e=g.find(y=>y.s===ss); if(!e) g.push(e={s:ss,l:[]}); e.l.push(l.t.split('|')[0].trim()); } }
     const yl=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' y '+a[a.length-1];
     return 'De '+x.text+' te '+(q.length===1?'falta una cosa':'faltan '+q.length+' cosas')+'. '+g.map(e=>(e.s?e.s+': ':'')+yl(e.l)+'.').join(' ');
   }
@@ -1497,9 +1520,20 @@
     setTimeout(()=>{ c.innerHTML=''; },950);
   }
   let optTask=null;
+  $('optRec').onclick=()=>{
+    const x=optTask; if(!x) return;
+    const v=prompt('Pega el enlace de la receta (https://…). Déjalo vacío para quitarlo.', x.receta||'');
+    if(v===null) return;
+    if(v.trim() && !okUrl(v)){ toast('Tiene que ser un enlace que empiece por https://'); return; }
+    if(okUrl(v)) x.receta=okUrl(v); else delete x.receta;
+    $('optSheet').hidden=true; save(); renderAll(); toast(x.receta?'Receta guardada':'Receta quitada');
+  };
+  $('optList').onclick=()=>{ const x=optTask; if(!x) return; $('optSheet').hidden=true; x.detalle=x.detalle||[]; openDetail(x); setTimeout(()=>$('addLine').focus(),200); };
   function openOptions(x){
     optTask=x;
     $('toast').classList.remove('show');
+    $('optRec').textContent = x.receta ? '📖 Cambiar o quitar la receta' : '📖 Poner enlace de receta';
+    $('optList').hidden = !!(x.detalle && x.detalle.length);
     $('optTitle').textContent=x.text;
     $('optWhen').textContent = (x.month ? 'Este mes, sin día fijo' : dayLabel(x.date)+(x.time?' · '+x.time:''))+(x.done?' · hecho'+(x.doneAt?' a las '+x.doneAt:''):'');
     $('optDone').textContent = x.done ? '↺ Marcar como no hecho' : '✓ Ya está hecho';
@@ -1796,6 +1830,8 @@
     $('detWhen').textContent=(x.month?'Este mes':dayLabel(x.date)+(x.time?' · '+x.time:''))+' · '+detCount(x);
     $('detDone').textContent = x.done ? '↺ Marcar como no hecho' : '✓ Ya está hecho';
     $('detTpl').hidden = !(x.rutina && state.routines.some(r=>r.id===x.rutina));
+    $('detRec').hidden = !x.receta; if(x.receta) $('detRec').href=x.receta;
+    $('addLine').value=''; addSec='';
     renderDetail(); $('detSheet').hidden=false;
   }
   // «12 cosas», «3 de 8 ejercicios»
@@ -1804,12 +1840,41 @@
     const word = x.cat==='ejercicio' ? (n===1?'ejercicio':'ejercicios') : (n===1?'cosa':'cosas');
     return (d ? d+' de ' : '')+n+' '+word;
   }
+  // Secciones que ya tiene una lista (para elegir dónde añadir)
+  function secNames(x){ const out=[]; for(const l of x.detalle||[]){ const n=l.mine?(l.sec||''):l.s; if(n && !n.includes('|') && !out.includes(n)) out.push(n); } return out; }
+  let addSec='';
+  function renderSecChips(names){
+    const box=$('addLineSec'); box.innerHTML='';
+    if(!names.length) return;
+    [['','Sin sección'],...names.map(n=>[n,n])].forEach(([v,l])=>{ const b=document.createElement('button'); b.className='chip'; b.type='button'; b.textContent=l; b.setAttribute('aria-pressed',String(addSec===v)); b.onclick=()=>{ addSec=v; renderSecChips(names); }; box.appendChild(b); });
+  }
+  function addToList(){
+    const t=okText($('addLine').value,200); if(!t){ $('addLine').focus(); return; }
+    if(groupDate){
+      // Lista hecha de tareas sueltas: lo añadido es otra cosa de comprar ese día
+      state.tasks.push({ id:newId(), text:t, date:groupDate, time:'', cat:'compra', done:false, created:Date.now() });
+      save(); $('addLine').value=''; renderGroup(); renderAll(); toast('Añadido: '+t); $('addLine').focus(); return;
+    }
+    const x=detTask; if(!x) return;
+    // Mis líneas van de la 101 en adelante para no pisar las que manda el Director (1–100)
+    const n=Math.max(100, ...(x.detalle||[]).map(l=>l.n))+1;
+    if(n>200){ toast('La lista ya está llena (200 líneas)'); return; }
+    x.detalle=[...(x.detalle||[]), { n, t, mine:true, ...(addSec?{sec:addSec}:{}) }];
+    save(); $('addLine').value=''; renderDetail(); renderAll(); toast('Añadido: '+t); $('addLine').focus();
+  }
+  $('addLineBtn').onclick=addToList;
+  $('addLine').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); addToList(); } });
   function renderDetail(){
+    renderSecChips(secNames(detTask));
     $('detWhen').textContent=(detTask.month?'Este mes':dayLabel(detTask.date)+(detTask.time?' · '+detTask.time:''))+' · '+detCount(detTask);
     const x=detTask, box=$('detBody'); box.innerHTML='';
     // Secciones: una línea con título abre sección nueva
-    const secs=[]; let cur={ t:'', lines:[] }; secs.push(cur);
-    for(const l of x.detalle){ if(l.s){ cur={ t:l.s, lines:[] }; secs.push(cur); } if(l.t) cur.lines.push(l); }
+    const secs=[]; let curName='';
+    const secOf=name=>{ let e=secs.find(z=>z.t===name); if(!e) secs.push(e={ t:name, lines:[] }); return e; };
+    secOf('');
+    for(const l of [...(x.detalle||[])].sort((a,b)=>a.n-b.n)){ if(l.s) curName=l.s; const sec=l.mine ? (l.sec||'➕ Añadido por mí') : curName; if(l.t) secOf(sec).lines.push(l); }
+    // Lo añadido sin sección, siempre al final
+    const ai=secs.findIndex(z=>z.t==='➕ Añadido por mí'); if(ai>=0) secs.push(secs.splice(ai,1)[0]);
     const toggle=l=>{ l.ok=!l.ok; save(); renderDetail(); renderAll(); };
     for(const sec of secs){
       if(!sec.lines.length && !sec.t) continue;
@@ -1831,7 +1896,9 @@
           const li=document.createElement('li'); if(l.ok) li.className='ok';
           const ck=document.createElement('button'); ck.className='ck'; ck.textContent=l.ok?'✓':''; ck.setAttribute('aria-label',(l.ok?'Desmarcar ':'Marcar ')+l.t); ck.onclick=()=>toggle(l);
           const sp=document.createElement('span'); sp.className='lt'; sp.textContent=l.t;
-          li.append(ck,sp); ul.appendChild(li);
+          li.append(ck,sp);
+          if(l.mine){ const rm=document.createElement('button'); rm.className='rm'; rm.textContent='✕'; rm.setAttribute('aria-label','Quitar '+l.t); rm.onclick=()=>{ x.detalle=x.detalle.filter(z=>z!==l); if(!x.detalle.length) delete x.detalle; save(); renderDetail(); renderAll(); }; li.append(rm); }
+          ul.appendChild(li);
         }
         box.appendChild(ul);
       }
@@ -1986,7 +2053,7 @@
   $('rutSheet').addEventListener('click',e=>{ if(e.target===$('rutSheet')) closeRut(); });
   $('rActive').onclick=()=>{ rutActive=!rutActive; $('rActive').setAttribute('aria-checked',String(rutActive)); };
   $('rSave').onclick=()=>{
-    const r=cleanRoutine({ id: editRut?editRut.id:('u-'+newId()), text:$('rText').value, days:rutDays, time:$('rTime').value, cat:rutCat, active:rutActive, quien: editRut?editRut.quien:'', detalle: editRut?editRut.detalle:[] });
+    const r=cleanRoutine({ id: editRut?editRut.id:('u-'+newId()), text:$('rText').value, days:rutDays, time:$('rTime').value, cat:rutCat, active:rutActive, quien: editRut?editRut.quien:'', detalle: editRut?editRut.detalle:[], receta: editRut?editRut.receta:'' });
     if(!r){ toast(!okText($('rText').value)?'Escribe qué hay que hacer':'Elige al menos un día'); return; }
     upsertRoutine(r);
     // Si ya se creó la de hoy, la actualizo para que se vea el cambio
@@ -2053,7 +2120,7 @@
       let fromPhone=0, fromDir=0, newProps=0;
       for(const raw of inbox){
         ack.push(raw.id+'@'+raw.created);
-        const t = raw.from==='director' ? planTask({ id:raw.id, texto:raw.text, fecha:raw.date, hora:raw.time, categoria:raw.cat, quien:raw.quien }) : raw;
+        const t = raw.from==='director' ? planTask({ id:raw.id, texto:raw.text, fecha:raw.date, hora:raw.time, categoria:raw.cat, quien:raw.quien, receta:raw.receta }) : raw;
         if(!t) continue;
         if(raw.month && !raw.date) t.month=raw.month;
         const res = raw.from==='director' ? upsertTask(t) : (state.tasks.some(x=>x.id===t.id) ? 'old' : (state.tasks.push(t),'new'));
