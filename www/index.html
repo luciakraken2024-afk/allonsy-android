@@ -2235,6 +2235,16 @@
         row.appendChild(pr); }
       li.append(a,c,code,row); ul.appendChild(li);
     });
+    // Conector para Claude (el Director de la casa)
+    const mu=API_BASE+'/mcp/'+k;
+    const li=document.createElement('li');
+    const a=document.createElement('div'); a.className='lt'; a.textContent='🤖 Conector para Claude (Director)';
+    const c=document.createElement('div'); c.className='ld'; c.textContent='En Claude: Customize → Connectors → «Add custom connector» → pega esta dirección. Es personal: no la compartas.';
+    const code=document.createElement('code'); code.textContent=mu;
+    const row=document.createElement('div'); row.className='chips';
+    const cp=document.createElement('button'); cp.className='chip'; cp.textContent='Copiar dirección';
+    cp.onclick=async()=>{ try{ await navigator.clipboard.writeText(mu); toast('Dirección copiada. Pégala en Claude'); }catch(e){ toast('Mantén pulsada la dirección para copiarla'); } };
+    row.appendChild(cp); li.append(a,c,code,row); ul.appendChild(li);
   }
   function newKey(){ const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', a=crypto.getRandomValues(new Uint8Array(32)); let k=''; for(const n of a){ if(n<c.length*4) k+=c[n%c.length]; if(k.length===26) break; } while(k.length<26) k+=c[crypto.getRandomValues(new Uint8Array(1))[0]%c.length]; return k; }
   $('btnRotate').onclick=async()=>{
